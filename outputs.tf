@@ -10,8 +10,8 @@ output "id" {
 output "arn" {
  description = <<EOT
 ARN of the state machine (arn:aws:states:<region>:<account>:stateMachine:<name>)
-— cross-resource reference type. Consumed by tf-mod-aws-eventbridge (rule
-target), tf-mod-aws-iam-policy (states:StartExecution resource), and any
+— cross-resource reference type. Consumed by terraform-aws-eventbridge (rule
+target), terraform-aws-iam-policy (states:StartExecution resource), and any
 Lambda/API Gateway caller that invokes this workflow.
 EOT
  value = aws_sfn_state_machine.this.arn

@@ -40,17 +40,17 @@ Whether it's a star, a professional connection, or a coffee, every gesture helps
 
 ## 🗺️ Where this fits in the family
 
-`tf-mod-aws-sfn` is a **consumer** module: it wires an execution role, a log destination, and an encryption key from upstream foundations, treats every downstream integration target (Lambda, ECS, SNS, SQS, DynamoDB, nested state machines) as an opaque ARN embedded in the caller-supplied ASL `definition`, and emits an `arn` that invokers and event rules target.
+`terraform-aws-sfn` is a **consumer** module: it wires an execution role, a log destination, and an encryption key from upstream foundations, treats every downstream integration target (Lambda, ECS, SNS, SQS, DynamoDB, nested state machines) as an opaque ARN embedded in the caller-supplied ASL `definition`, and emits an `arn` that invokers and event rules target.
 
 ```mermaid
 flowchart LR
- iam["tf-mod-aws-iam-role<br/>execution role"]
- cwlg["tf-mod-aws-cloudwatch-log-group<br/>log_destination_arn"]
- kms["tf-mod-aws-kms<br/>kms_key_arn"]
- sfn["tf-mod-aws-sfn"]
+ iam["terraform-aws-iam-role<br/>execution role"]
+ cwlg["terraform-aws-cloudwatch-log-group<br/>log_destination_arn"]
+ kms["terraform-aws-kms<br/>kms_key_arn"]
+ sfn["terraform-aws-sfn"]
  targets["Lambda / ECS / SNS / SQS /<br/>DynamoDB / nested state machines<br/>(ASL Task-state targets)"]
- eb["tf-mod-aws-eventbridge<br/>(rule target)"]
- pol["tf-mod-aws-iam-policy<br/>(states:StartExecution resource)"]
+ eb["terraform-aws-eventbridge<br/>(rule target)"]
+ pol["terraform-aws-iam-policy<br/>(states:StartExecution resource)"]
  callers["API Gateway / Lambda<br/>(callers)"]
 
  iam -->|"role_arn + iam:PassRole"| sfn
@@ -71,7 +71,7 @@ flowchart LR
 
 ```mermaid
 flowchart TB
- subgraph SFNMOD["tf-mod-aws-sfn"]
+ subgraph SFNMOD["terraform-aws-sfn"]
  sm["aws_sfn_state_machine.this<br/>(keystone)"]
  act["aws_sfn_activity.this<br/>for_each activities"]
  end
@@ -118,7 +118,7 @@ Least-privilege actions the **Terraform execution identity** needs to create, re
 
 ### Transitive-permissions gotcha (execution role, not Terraform identity)
 
-The IAM actions above only cover what Terraform needs to **create** the state machine resource. They say **nothing** about what the state machine can **do** once it runs. At execution time, Step Functions assumes `role_arn` and uses **that role's own permissions** — not the Terraform executor's — to carry out every `Task` state in the ASL `definition`: `lambda:InvokeFunction`, `ecs:RunTask` plus a **second, distinct** `iam:PassRole` for the ECS task role, `sns:Publish`, `dynamodb:PutItem`, `states:StartExecution` for nested workflows, `xray:PutTraceSegments`/`xray:PutTelemetryRecords` when tracing is enabled, CloudWatch Logs write access when logging is enabled, and so on. **This module has no visibility into the `definition` string** — it is treated as an opaque value — so it cannot scope, validate, or even warn about a missing execution-role permission. Author the full downstream policy in `tf-mod-aws-iam-role` / `tf-mod-aws-iam-policy` alongside the ASL definition at the call site — this is the same class of gotcha as CodePipeline/CloudFormation service roles.
+The IAM actions above only cover what Terraform needs to **create** the state machine resource. They say **nothing** about what the state machine can **do** once it runs. At execution time, Step Functions assumes `role_arn` and uses **that role's own permissions** — not the Terraform executor's — to carry out every `Task` state in the ASL `definition`: `lambda:InvokeFunction`, `ecs:RunTask` plus a **second, distinct** `iam:PassRole` for the ECS task role, `sns:Publish`, `dynamodb:PutItem`, `states:StartExecution` for nested workflows, `xray:PutTraceSegments`/`xray:PutTelemetryRecords` when tracing is enabled, CloudWatch Logs write access when logging is enabled, and so on. **This module has no visibility into the `definition` string** — it is treated as an opaque value — so it cannot scope, validate, or even warn about a missing execution-role permission. Author the full downstream policy in `terraform-aws-iam-role` / `terraform-aws-iam-policy` alongside the ASL definition at the call site — this is the same class of gotcha as CodePipeline/CloudFormation service roles.
 
 ---
 
@@ -138,7 +138,7 @@ The IAM actions above only cover what Terraform needs to **create** the state ma
  | `.sync` / `.waitForTaskToken` service integration patterns | Supported | **Not supported** |
  | Best fit | Long-running, auditable, non-idempotent workflows (payment processing, human-approval steps, EMR orchestration) | High-volume, short-duration, idempotent workloads (IoT ingestion, streaming transforms, synchronous API-backed workflows) |
 
-- **Logging requires a resource policy grant on the log group, not just `logging_configuration`.** The CloudWatch Log Group must allow the `states.amazonaws.com` service principal to write to it, and `log_destination` must end in `:*` — this module appends the suffix automatically, but the log group's resource policy is `tf-mod-aws-cloudwatch-log-group`'s concern, not this module's.
+- **Logging requires a resource policy grant on the log group, not just `logging_configuration`.** The CloudWatch Log Group must allow the `states.amazonaws.com` service principal to write to it, and `log_destination` must end in `:*` — this module appends the suffix automatically, but the log group's resource policy is `terraform-aws-cloudwatch-log-group`'s concern, not this module's.
 - **X-Ray tracing requires the execution role to hold X-Ray write permissions** (`xray:PutTraceSegments`, `xray:PutTelemetryRecords`, `xray:GetSamplingRules`, `xray:GetSamplingTargets`) — `tracing_configuration.enabled = true` alone grants the role nothing.
 - **Quotas:** execution start-rate and state-transition-rate quotas are Region-specific and adjustable via Service Quotas; confirm headroom for high-throughput EXPRESS workloads before go-live. Activities are capped per-account/Region (soft limit, raisable).
 - **Encryption:** `encryption_configuration.type = "AWS_OWNED_KEY"` (no CMK) is the always-on default; supplying `kms_key_arn` switches to `CUSTOMER_MANAGED_KMS_KEY`. The CMK's key policy must separately grant the execution role, and (when logging is enabled) the `delivery.logs.amazonaws.com` service principal, permission to use the key — otherwise executions fail at runtime with a KMS access-denied error, not at apply time.
@@ -148,7 +148,7 @@ The IAM actions above only cover what Terraform needs to **create** the state ma
 ## 📁 Module Structure
 
 ```
-tf-mod-aws-sfn/
+terraform-aws-sfn/
 ├── providers.tf # terraform{} + required_providers (aws >= 6.0, < 7.0); no provider block
 ├── variables.tf # name, role_arn, definition, type, publish, activities, encryption/logging/tracing, tags, timeouts
 ├── main.tf # locals + aws_sfn_state_machine.this + aws_sfn_activity.this (for_each)
@@ -163,10 +163,10 @@ tf-mod-aws-sfn/
 
 ```hcl
 module "sfn" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sfn?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sfn?ref=v1.0.0"
 
   name     = "casey-loan-intake"
-  role_arn = module.sfn_exec_role.arn # tf-mod-aws-iam-role (trusts states.amazonaws.com)
+  role_arn = module.sfn_exec_role.arn # terraform-aws-iam-role (trusts states.amazonaws.com)
 
   definition = jsonencode({
     Comment = "Loan intake orchestration"
@@ -174,13 +174,13 @@ module "sfn" {
     States = {
       ValidateDocument = {
         Type     = "Task"
-        Resource = module.validate_fn.arn # tf-mod-aws-lambda
+        Resource = module.validate_fn.arn # terraform-aws-lambda
         End      = true
       }
     }
   })
 
-  log_destination_arn = module.sfn_log_group.arn # tf-mod-aws-cloudwatch-log-group
+  log_destination_arn = module.sfn_log_group.arn # terraform-aws-cloudwatch-log-group
 
   tags = { Environment = "prod", App = "lending" }
 }
@@ -196,18 +196,18 @@ module "sfn" {
 
 | Input | Type | Source module |
 |---|---|---|
-| `role_arn` | `string` (ARN, **required**) | `tf-mod-aws-iam-role` (execution role) |
-| `log_destination_arn` | `string` (ARN, required when `enable_logging = true`) | `tf-mod-aws-cloudwatch-log-group` |
-| `kms_key_arn` | `string` (ARN, optional) | `tf-mod-aws-kms` |
-| `activities[*].kms_key_arn` | `string` (ARN, optional) | `tf-mod-aws-kms` |
-| `definition` | `string` (opaque ASL JSON) | caller-authored; embeds ARNs from `tf-mod-aws-lambda`, `tf-mod-aws-ecs-service`, `tf-mod-aws-sns`, `tf-mod-aws-sqs`, `tf-mod-aws-dynamodb`, this module's own `activity_arns`, etc. |
+| `role_arn` | `string` (ARN, **required**) | `terraform-aws-iam-role` (execution role) |
+| `log_destination_arn` | `string` (ARN, required when `enable_logging = true`) | `terraform-aws-cloudwatch-log-group` |
+| `kms_key_arn` | `string` (ARN, optional) | `terraform-aws-kms` |
+| `activities[*].kms_key_arn` | `string` (ARN, optional) | `terraform-aws-kms` |
+| `definition` | `string` (opaque ASL JSON) | caller-authored; embeds ARNs from `terraform-aws-lambda`, `terraform-aws-ecs-service`, `terraform-aws-sns`, `terraform-aws-sqs`, `terraform-aws-dynamodb`, this module's own `activity_arns`, etc. |
 
 ### Emits
 
 | Output | Description | Consumed by |
 |---|---|---|
 | `id` | State machine id (= arn) | Modules/callers referencing this state machine by id |
-| `arn` | State machine ARN (`arn:aws:states:<region>:<account>:stateMachine:<name>`) | `tf-mod-aws-eventbridge` (rule target), `tf-mod-aws-iam-policy` (`states:StartExecution` resource), API Gateway / Lambda callers |
+| `arn` | State machine ARN (`arn:aws:states:<region>:<account>:stateMachine:<name>`) | `terraform-aws-eventbridge` (rule target), `terraform-aws-iam-policy` (`states:StartExecution` resource), API Gateway / Lambda callers |
 | `name` | State machine name | Tagging, monitoring, dashboards keyed on name |
 | `status` | `ACTIVE` or `DELETING` | Health checks / drift detection |
 | `creation_date` | Creation timestamp | Audit |
@@ -225,10 +225,10 @@ module "sfn" {
 
 ```hcl
 module "sfn" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sfn?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sfn?ref=v1.0.0"
 
   name     = "order-fulfillment"
-  role_arn = module.exec_role.arn # tf-mod-aws-iam-role
+  role_arn = module.exec_role.arn # terraform-aws-iam-role
 
   definition = jsonencode({
     Comment = "Hello World"
@@ -236,13 +236,13 @@ module "sfn" {
     States = {
       HelloWorld = {
         Type     = "Task"
-        Resource = module.hello_fn.arn # tf-mod-aws-lambda
+        Resource = module.hello_fn.arn # terraform-aws-lambda
         End      = true
       }
     }
   })
 
-  log_destination_arn = module.sfn_logs.arn # tf-mod-aws-cloudwatch-log-group
+  log_destination_arn = module.sfn_logs.arn # terraform-aws-cloudwatch-log-group
 }
 ```
 </details>
@@ -252,7 +252,7 @@ module "sfn" {
 
 ```hcl
 module "sfn_express" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sfn?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sfn?ref=v1.0.0"
 
   name     = "iot-ingest-transform"
   role_arn = module.exec_role.arn
@@ -280,7 +280,7 @@ module "sfn_express" {
 
 ```hcl
 module "sfn_with_activity" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sfn?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sfn?ref=v1.0.0"
 
   name     = "document-review"
   role_arn = module.exec_role.arn
@@ -321,7 +321,7 @@ provider "aws" {
 }
 
 module "sfn" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sfn?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sfn?ref=v1.0.0"
 
   name                = "tagged-workflow"
   role_arn            = module.exec_role.arn
@@ -343,14 +343,14 @@ module "sfn" {
 
 ```hcl
 module "sfn" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sfn?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sfn?ref=v1.0.0"
 
   name                = "cmk-encrypted-workflow"
   role_arn            = module.exec_role.arn
   definition          = jsonencode({ StartAt = "Noop", States = { Noop = { Type = "Pass", End = true } } })
   log_destination_arn = module.sfn_logs.arn
 
-  kms_key_arn                       = module.kms.arn # tf-mod-aws-kms
+  kms_key_arn                       = module.kms.arn # terraform-aws-kms
   kms_data_key_reuse_period_seconds = 300
 }
 ```
@@ -363,7 +363,7 @@ module "sfn" {
 
 ```hcl
 module "sfn" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sfn?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sfn?ref=v1.0.0"
 
   name       = "member-loan-application"
   role_arn   = module.exec_role.arn
@@ -382,14 +382,14 @@ module "sfn" {
 
 ```hcl
 module "sfn" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sfn?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sfn?ref=v1.0.0"
 
   name     = "multi-worker-pipeline"
   role_arn = module.exec_role.arn
 
   activities = {
     invoice_processor = {
-      kms_key_arn = module.kms_invoices.arn # tf-mod-aws-kms
+      kms_key_arn = module.kms_invoices.arn # terraform-aws-kms
     }
     document_scanner = {
       kms_key_arn = module.kms_documents.arn # a different CMK
@@ -424,7 +424,7 @@ module "sfn" {
 
 ```hcl
 module "sfn" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sfn?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sfn?ref=v1.0.0"
 
   name                = "versioned-workflow"
   role_arn            = module.exec_role.arn
@@ -450,7 +450,7 @@ import {
 }
 
 module "sfn" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sfn?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sfn?ref=v1.0.0"
 
   name       = "legacy-workflow"
   role_arn   = module.exec_role.arn
@@ -466,7 +466,7 @@ module "sfn" {
 
 ```hcl
 module "sfn" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sfn?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sfn?ref=v1.0.0"
 
   name     = "batch-record-reconciliation"
   role_arn = module.exec_role.arn
@@ -487,7 +487,7 @@ module "sfn" {
               Type     = "Task"
               Resource = "arn:aws:states:::ecs:runTask.sync"
               Parameters = {
-                # TaskDefinition / Cluster from tf-mod-aws-ecs-service — a second,
+                # TaskDefinition / Cluster from terraform-aws-ecs-service — a second,
                 # distinct iam:PassRole for the ECS task role is required on role_arn
                 LaunchType = "FARGATE"
               }
@@ -510,7 +510,7 @@ module "sfn" {
 
 ```hcl
 module "sfn" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sfn?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sfn?ref=v1.0.0"
 
   name     = "loan-document-intake"
   role_arn = module.loan_intake_role.arn
@@ -536,7 +536,7 @@ module "sfn" {
 
 ```hcl
 module "sfn" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sfn?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sfn?ref=v1.0.0"
 
   name     = "nightly-etl-trigger"
   role_arn = module.etl_orchestrator_role.arn
@@ -565,7 +565,7 @@ module "sfn" {
 
 ```hcl
 module "sfn" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sfn?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sfn?ref=v1.0.0"
 
   name     = "credit-exception-approval"
   role_arn = module.approval_role.arn
@@ -578,7 +578,7 @@ module "sfn" {
         Type     = "Task"
         Resource = "arn:aws:states:::sns:publish.waitForTaskToken"
         Parameters = {
-          TopicArn = module.approvals_topic.arn # tf-mod-aws-sns
+          TopicArn = module.approvals_topic.arn # terraform-aws-sns
           Message  = { "TaskToken.$" = "$$.Task.Token" }
         }
         End = true
@@ -596,7 +596,7 @@ module "sfn" {
 
 ```hcl
 module "sfn" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sfn?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sfn?ref=v1.0.0"
 
   name     = "multi-region-reconciliation"
   role_arn = module.reconciliation_role.arn
@@ -627,19 +627,19 @@ module "sfn" {
 
 ```hcl
 module "kms" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-kms?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-kms?ref=v1.0.0"
   name   = "casey-sfn"
 }
 
 module "sfn_logs" {
-  source            = "git::https://github.com/microsoftexpert/tf-mod-aws-cloudwatch-log-group?ref=v1.0.0"
+  source            = "git::https://github.com/microsoftexpert/terraform-aws-cloudwatch-log-group?ref=v1.0.0"
   name              = "/aws/vendedlogs/states/casey-loan-intake"
   retention_in_days = 400
   kms_key_arn       = module.kms.arn
 }
 
 module "exec_role" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-iam-role?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-iam-role?ref=v1.0.0"
   name   = "casey-loan-intake-exec"
   # assume_role_policy: trusts states.amazonaws.com;
   # attach policy covering lambda:InvokeFunction on the two functions below,
@@ -649,17 +649,17 @@ module "exec_role" {
 }
 
 module "validate_fn" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-lambda?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-lambda?ref=v1.0.0"
   #... function_name, role, image_uri...
 }
 
 module "route_fn" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-lambda?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-lambda?ref=v1.0.0"
   #... function_name, role, image_uri...
 }
 
 module "sfn" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sfn?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sfn?ref=v1.0.0"
 
   name     = "casey-loan-intake"
   role_arn = module.exec_role.arn
@@ -741,7 +741,7 @@ Secure-by-default posture and the explicit opt-out for each:
 | **Encryption at rest** | `AWS_OWNED_KEY` always on (Step Functions encrypts unconditionally) | Supply `kms_key_arn` to upgrade to `CUSTOMER_MANAGED_KMS_KEY`; there is no way to fully disable encryption (not a real opt-out, by design) |
 | **Workflow type** | `type = "STANDARD"` (auditable, exactly-once — the safer regulated-workflow default) | `type = "EXPRESS"` for high-volume/idempotent workloads that explicitly accept at-least-once semantics |
 
-Other principles: the execution role is **deliberately out of scope** and required as an input (`role_arn`), keeping IAM authoring — and the transitive-permissions problem — centralized in `tf-mod-aws-iam-role` rather than duplicated inside this module; `definition` is opaque by design rather than modeled as an `object`, since ASL is a rich, fast-evolving JSON DSL; activities are a `for_each` child collection (never `count`) since a workflow may poll multiple independently-named, independently-encrypted worker pools; `log_destination_arn` and `kms_key_arn` are accepted as plain ARNs since the log group's retention/encryption/resource-policy and the CMK's own lifecycle are owned by their respective sibling modules.
+Other principles: the execution role is **deliberately out of scope** and required as an input (`role_arn`), keeping IAM authoring — and the transitive-permissions problem — centralized in `terraform-aws-iam-role` rather than duplicated inside this module; `definition` is opaque by design rather than modeled as an `object`, since ASL is a rich, fast-evolving JSON DSL; activities are a `for_each` child collection (never `count`) since a workflow may poll multiple independently-named, independently-encrypted worker pools; `log_destination_arn` and `kms_key_arn` are accepted as plain ARNs since the log group's retention/encryption/resource-policy and the CMK's own lifecycle are owned by their respective sibling modules.
 
 ---
 
@@ -793,7 +793,7 @@ tags_all = { "Environment" = "prod", "App" = "lending-portal" }
 
 - **`AccessDenied` on `iam:PassRole` (first apply):** the Terraform identity lacks `iam:PassRole` on the `role_arn` ARN. Add it scoped to that exact ARN with `iam:PassedToService = "states.amazonaws.com"` — this fails on PassRole, not on any `states:*` action.
 - **Execution fails with `AccessDeniedException` calling a downstream service (not an apply-time error):** the execution role (`role_arn`) is missing the runtime permission for that ASL Task state (e.g. `lambda:InvokeFunction`, `ecs:RunTask` + its own `iam:PassRole`). This module cannot see the `definition` string to catch this — see the transitive-permissions gotcha.
-- **`log_destination_arn is required when enable_logging is true` at plan time:** either supply a log group ARN from `tf-mod-aws-cloudwatch-log-group`, or set `enable_logging = false` with a documented exception.
+- **`log_destination_arn is required when enable_logging is true` at plan time:** either supply a log group ARN from `terraform-aws-cloudwatch-log-group`, or set `enable_logging = false` with a documented exception.
 - **Logs never appear in CloudWatch despite `logging_configuration` being set:** the log group's resource policy does not grant `states.amazonaws.com` write access, or `log_destination` is missing its `:*` suffix (this module appends it automatically — confirm you passed the *log group* ARN, not a log stream ARN).
 - **X-Ray shows no traces despite `enable_tracing = true`:** the execution role lacks `xray:PutTraceSegments`/`xray:PutTelemetryRecords`. Enabling `tracing_configuration` alone grants nothing.
 - **Tag drift from `default_tags` overlap:** a key collision between provider `default_tags` and module `tags`. Resource tags win; avoid duplicating the same key in both places. `tags_all` shows the merged result.
@@ -812,7 +812,7 @@ tags_all = { "Environment" = "prod", "App" = "lending-portal" }
 - AWS — *Step Functions data at rest encryption* (customer-managed KMS key setup, key policy requirements)
 - AWS — *CloudWatch Logs for Step Functions* (log levels, resource policy, `:*` destination suffix)
 - AWS — *Step Functions and X-Ray tracing* (execution-role permissions for tracing)
-- — `tf-mod-aws-iam-role`, `tf-mod-aws-cloudwatch-log-group`, `tf-mod-aws-kms`, `tf-mod-aws-lambda`, `tf-mod-aws-eventbridge` (sibling modules)
+- — `terraform-aws-iam-role`, `terraform-aws-cloudwatch-log-group`, `terraform-aws-kms`, `terraform-aws-lambda`, `terraform-aws-eventbridge` (sibling modules)
 
 ---
 

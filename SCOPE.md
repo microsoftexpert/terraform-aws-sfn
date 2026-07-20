@@ -1,4 +1,4 @@
-# tf-mod-aws-sfn — SCOPE
+# terraform-aws-sfn — SCOPE
 
 Composite **serverless orchestration** module for AWS Step Functions. It owns
 a state machine (STANDARD or EXPRESS) and its optional companion activities —
@@ -26,18 +26,18 @@ The module manages the following (allow-list):
 Referenced by `arn`/`id`, never created here:
 
 - **State machine execution role** — `aws_iam_role` (from
-  `tf-mod-aws-iam-role`), supplied as `role_arn`. This module never creates or
+  `terraform-aws-iam-role`), supplied as `role_arn`. This module never creates or
   modifies IAM roles/policies; it only passes the role ARN to
   `aws_sfn_state_machine.role_arn`. **The policy attached to that role
   determining what the ASL definition may actually invoke (Lambda, ECS, SNS,
   DynamoDB, etc.) is entirely out of scope and must be authored by the caller
-  via `tf-mod-aws-iam-role` / `tf-mod-aws-iam-policy`** — see the
+  via `terraform-aws-iam-role` / `terraform-aws-iam-policy`** — see the
   Required IAM permissions section below for why this matters.
 - **CloudWatch Log Group** — `aws_cloudwatch_log_group` (from
-  `tf-mod-aws-cloudwatch-log-group`), supplied as `log_destination_arn` for
+  `terraform-aws-cloudwatch-log-group`), supplied as `log_destination_arn` for
   `logging_configuration.log_destination`. This module does not create or
   manage log group retention/encryption.
-- **Customer-managed KMS key** — `aws_kms_key` (from `tf-mod-aws-kms`),
+- **Customer-managed KMS key** — `aws_kms_key` (from `terraform-aws-kms`),
   supplied as `kms_key_id` for `encryption_configuration`. Defaults to
   `AWS_OWNED_KEY` (no CMK) when not supplied.
 - **Downstream integration targets** — Lambda functions, ECS task
@@ -50,9 +50,9 @@ Referenced by `arn`/`id`, never created here:
 
 | Input | Type | Source module |
 |---|---|---|
-| `role_arn` | `string` (required) | `tf-mod-aws-iam-role` |
-| `log_destination_arn` | `string` (optional, but required in practice — see Secure-by-default) | `tf-mod-aws-cloudwatch-log-group` |
-| `kms_key_arn` | `string` (optional) | `tf-mod-aws-kms` |
+| `role_arn` | `string` (required) | `terraform-aws-iam-role` |
+| `log_destination_arn` | `string` (optional, but required in practice — see Secure-by-default) | `terraform-aws-cloudwatch-log-group` |
+| `kms_key_arn` | `string` (optional) | `terraform-aws-kms` |
 
 ## Required IAM permissions
 
@@ -96,7 +96,7 @@ warn about missing execution-role permissions. This is the same class of
 gotcha as CodePipeline/CloudFormation service roles: the orchestrator's
 IAM role must be provisioned with the union of every downstream action its
 pipeline/stack/state-machine steps will call, and that provisioning happens
-entirely in `tf-mod-aws-iam-role` / `tf-mod-aws-iam-policy`, outside this
+entirely in `terraform-aws-iam-role` / `terraform-aws-iam-policy`, outside this
 module's blast radius. Document the required execution-role policy
 alongside the ASL definition at the call site, not in this module.
 
@@ -127,7 +127,7 @@ alongside the ASL definition at the call site, not in this module.
   (`states.amazonaws.com`) to write to it, and `log_destination` must be the
   log group ARN suffixed with `:*`. This module appends `:*` automatically;
   the log group's resource policy is provisioned by
-  `tf-mod-aws-cloudwatch-log-group` or a standalone
+  `terraform-aws-cloudwatch-log-group` or a standalone
   `aws_cloudwatch_log_resource_policy`, not by this module.
 - **X-Ray tracing requires the execution role to hold the AWS managed policy
   (or equivalent) for X-Ray write access** (`xray:PutTraceSegments`,
@@ -150,7 +150,7 @@ alongside the ASL definition at the call site, not in this module.
 | Output | Description | Consumed by |
 |---|---|---|
 | `id` | State machine ARN (Step Functions uses the ARN as the resource id) | Modules/callers that reference this state machine by id |
-| `arn` | State machine ARN (`arn:aws:states:<region>:<account>:stateMachine:<name>`) — cross-resource reference type | `tf-mod-aws-eventbridge` (rule target), `tf-mod-aws-iam-policy` (`states:StartExecution` resource), API Gateway / Lambda callers that invoke this workflow |
+| `arn` | State machine ARN (`arn:aws:states:<region>:<account>:stateMachine:<name>`) — cross-resource reference type | `terraform-aws-eventbridge` (rule target), `terraform-aws-iam-policy` (`states:StartExecution` resource), API Gateway / Lambda callers that invoke this workflow |
 | `name` | State machine name | Tagging, monitoring, dashboards keyed on name |
 | `state_machine_version_arn` | Version-qualified ARN (only set when `publish = true`) | Callers pinning an execution to an immutable published version |
 | `status` | Current status (`ACTIVE` or `DELETING`) | Health checks / drift detection |
@@ -246,10 +246,10 @@ alongside the ASL definition at the call site, not in this module.
 
 - The module wraps exactly one state machine plus its optional activities so
   a single call yields a complete, logged, traced workflow definition — the
-  same "one call, fully wired" ergonomic as `tf-mod-aws-vpc`.
+  same "one call, fully wired" ergonomic as `terraform-aws-vpc`.
 - The execution role is **deliberately out of scope** and required as an
   input (`role_arn`), keeping IAM authoring (and the transitive-permissions
-  problem) centralized in `tf-mod-aws-iam-role` rather than duplicated or
+  problem) centralized in `terraform-aws-iam-role` rather than duplicated or
   hidden inside every module that needs an execution role.
 - `definition` is accepted as an opaque string (not parsed/typed) because
   ASL is a rich, evolving JSON DSL with nested `Task`/`Map`/`Parallel`/
@@ -267,5 +267,5 @@ alongside the ASL definition at the call site, not in this module.
 - `log_destination_arn` and `kms_key_arn` are accepted as plain ARNs (not
   full object blocks) since the only per-call decision is *which* log group
   / key to use — the log group's own retention, encryption, and resource
-  policy are `tf-mod-aws-cloudwatch-log-group`'s and `tf-mod-aws-kms`'s
+  policy are `terraform-aws-cloudwatch-log-group`'s and `terraform-aws-kms`'s
   concerns, not this module's.

@@ -42,7 +42,7 @@ variable "role_arn" {
  description = <<EOT
 ARN of the IAM execution role Step Functions assumes to run this state
 machine. REQUIRED. This module does NOT create the role — wire it from
-tf-mod-aws-iam-role (arn output); its trust policy must allow
+terraform-aws-iam-role (arn output); its trust policy must allow
 states.amazonaws.com to sts:AssumeRole.
 
 IMPORTANT — iam:PassRole: the Terraform identity applying this module must
@@ -62,7 +62,7 @@ dynamodb:PutItem, states:StartExecution for nested workflows, xray:PutTrace*
 when tracing is enabled, logs:* when logging is enabled, etc.). This module
 has no visibility into the definition string, so it cannot validate or even
 warn about a missing execution-role permission. Author the full downstream
-policy in tf-mod-aws-iam-role / tf-mod-aws-iam-policy alongside the ASL
+policy in terraform-aws-iam-role / terraform-aws-iam-policy alongside the ASL
 definition at the call site.
 EOT
  type = string
@@ -197,7 +197,7 @@ variable "kms_key_arn" {
  description = <<EOT
 Alias, alias ARN, key ID, or key ARN of a symmetric customer-managed KMS key
 used to encrypt the state machine's execution history and definition at rest.
-Wire from tf-mod-aws-kms (arn). Null (default) uses the AWS-owned key
+Wire from terraform-aws-kms (arn). Null (default) uses the AWS-owned key
 (encryption_configuration.type = AWS_OWNED_KEY) — still encrypted, just not
 customer-controlled/auditable. Setting this switches
 encryption_configuration.type to CUSTOMER_MANAGED_KMS_KEY. The CMK's key
@@ -251,7 +251,7 @@ EOT
 variable "log_destination_arn" {
  description = <<EOT
 ARN of the CloudWatch Log Group to receive execution history when
-enable_logging is true. Wire from tf-mod-aws-cloudwatch-log-group (arn
+enable_logging is true. Wire from terraform-aws-cloudwatch-log-group (arn
 output) — supply the BARE log group ARN; the Step Functions API requires the
 destination ARN to end in ":*", and this module appends that suffix
 internally (idempotent if you already included it). The log group's resource
